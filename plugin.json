@@ -1,0 +1,123 @@
+{
+  "tesserae_compat": "1.x",
+  "name": "Koi Pond",
+  "version": "0.1.0",
+  "kind": "widget",
+  "description": "Full-bleed, top-down generative koi pond: seeded lily pads, lotus flowers that open by day, and koi that drift smoothly with the clock — the same pond persists across refreshes, gently alive. Fifteen palettes from minimal night-water and ukiyo-e indigo to sumi-e ink, with borderless and no-gradient modes for clean e-ink dithering. Optionally each koi is a Home Assistant entity: value sets its size, off-states sink it.",
+  "icon": "ph-fish",
+  "supports": {
+    "sizes": ["xs", "sm", "md", "lg"]
+  },
+  "cell_options": [
+    {
+      "name": "palette",
+      "type": "select",
+      "label": "Palette",
+      "default": "night",
+      "choices": [
+        { "value": "night", "label": "Night water (minimal)" },
+        { "value": "natural", "label": "Natural teal" },
+        { "value": "dusk", "label": "Dusk indigo" },
+        { "value": "sakura", "label": "Sakura blush" },
+        { "value": "sunset", "label": "Sunset" },
+        { "value": "lagoon", "label": "Lagoon turquoise" },
+        { "value": "ukiyo", "label": "Ukiyo-e indigo" },
+        { "value": "matcha", "label": "Matcha (pastel day)" },
+        { "value": "vaporwave", "label": "Vaporwave" },
+        { "value": "midnight", "label": "Midnight & gold" },
+        { "value": "ember", "label": "Ember" },
+        { "value": "porcelain", "label": "Porcelain (delft)" },
+        { "value": "ink", "label": "Ink (sumi-e, 1-bit friendly)" },
+        { "value": "gray", "label": "Grayscale" },
+        { "value": "bwry", "label": "BWRY (tag panels)" }
+      ]
+    },
+    {
+      "name": "fish",
+      "type": "select",
+      "label": "Koi",
+      "default": "auto",
+      "choices": [
+        { "value": "auto", "label": "Auto (6–10, seeded)" },
+        { "value": "2", "label": "2" },
+        { "value": "3", "label": "3" },
+        { "value": "4", "label": "4" },
+        { "value": "5", "label": "5" },
+        { "value": "6", "label": "6" },
+        { "value": "7", "label": "7" },
+        { "value": "8", "label": "8" },
+        { "value": "10", "label": "10" },
+        { "value": "12", "label": "12" }
+      ]
+    },
+    {
+      "name": "lilies",
+      "type": "select",
+      "label": "Lily pads",
+      "default": "medium",
+      "choices": [
+        { "value": "none", "label": "None" },
+        { "value": "sparse", "label": "Sparse" },
+        { "value": "medium", "label": "Medium" },
+        { "value": "lush", "label": "Lush" }
+      ]
+    },
+    {
+      "name": "motion",
+      "type": "select",
+      "label": "Drift",
+      "default": "gentle",
+      "choices": [
+        { "value": "calm", "label": "Calm" },
+        { "value": "gentle", "label": "Gentle" },
+        { "value": "lively", "label": "Lively" }
+      ]
+    },
+    {
+      "name": "seed",
+      "type": "string",
+      "label": "Pond seed (same seed = same pond)",
+      "default": ""
+    },
+    {
+      "name": "entities",
+      "type": "multiselect",
+      "label": "Koi from Home Assistant entities (optional)",
+      "choices_from": "entity",
+      "default": []
+    },
+    {
+      "name": "gradients",
+      "type": "boolean",
+      "label": "Gradients (water depth, soft shadows)",
+      "default": true
+    },
+    {
+      "name": "borderless",
+      "type": "boolean",
+      "label": "Borderless (no outlines)",
+      "default": false
+    },
+    {
+      "name": "labels",
+      "type": "boolean",
+      "label": "Label entity koi",
+      "default": false
+    }
+  ],
+  "fragments": [
+    { "id": "tile", "label": "Pond tile", "w": 240, "h": 240 }
+  ],
+  "data_schema": {
+    "fields": [
+      { "name": "now_min", "type": "num", "label": "Minutes since epoch" },
+      { "name": "hour", "type": "num", "label": "Local hour" },
+      { "name": "fish", "type": "arr", "label": "Entity koi" }
+    ],
+    "sample": {
+      "now_min": 29812345,
+      "hour": 14.5,
+      "fish": []
+    }
+  }
+}

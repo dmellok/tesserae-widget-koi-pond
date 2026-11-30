@@ -52,3 +52,12 @@ def test_fish_normalisation(monkeypatch):
 def test_choices_without_ha():
     assert server.choices("entities") == []
     assert server.choices("other") == []
+
+
+def test_client_keeps_a_still_and_a_live_path():
+    """The client draws a still by default and only animates when the host
+    says the page is live; both read the same pose function."""
+    client = (pathlib.Path(__file__).parent.parent / "client.js").read_text()
+    assert "ctx.live === true" in client and "prefers-reduced-motion" in client
+    assert "if (!live) return;" in client
+    assert client.count("p = pose(k, ") == 2  # the still frame and the live frame

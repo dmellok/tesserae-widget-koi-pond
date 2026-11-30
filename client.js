@@ -7,6 +7,24 @@
 // but alive. Optionally each koi represents a Home Assistant entity: its
 // value sets the fish's size, and binary "off" states sink it deeper.
 
+//
+// Live movement: when Tesserae shows the dashboard in a browser that stays open
+// (live mode, ?live=1) the same pond swims. Positions are the same functions of
+// time, the clock simply runs continuously and faster, and each frame moves the
+// elements already drawn. Anywhere else the widget is a still, as before.
+
+// Pond-minutes that pass per real second while live. A still pond drifts in
+// real time (a koi takes half an hour to wander its loop), which is right for a
+// panel that repaints every few minutes and far too slow to watch.
+const LIVE_RATE = 0.6;
+// One running clock for every pond on the page, kept across re-renders so a
+// data refresh (the host re-renders the widget) never makes the koi jump.
+let liveClock = null;
+function liveMinutes(startMin) {
+  if (!liveClock) liveClock = { m0: startMin, t0: performance.now() };
+  return liveClock.m0 + ((performance.now() - liveClock.t0) / 1000) * LIVE_RATE;
+}
+
 export default function (shadow, ctx) {
   const o = (ctx.cell && ctx.cell.options) || {};
   const data = ctx.data || {};
@@ -17,7 +35,16 @@ export default function (shadow, ctx) {
   const hour = typeof data.hour === "number" ? data.hour : new Date().getHours();
 
   const SPEEDS = { calm: 0.35, gentle: 1, lively: 2.6 };
-  const T = nowMin * (SPEEDS[o.motion] || SPEEDS.gentle);
+  const speed = SPEEDS[o.motion] || SPEEDS.gentle;
+  // ctx.live is the host's flag; the window flag covers hosts that have live
+  // mode but do not pass it to widgets yet.
+  const reducedMotion =
+    typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const live =
+    !reducedMotion &&
+    typeof requestAnimationFrame === "function" &&
+    (ctx.live === true || (typeof window !== "undefined" && !!window.__TESSERAE_LIVE));
+  const T = (live ? liveMinutes(nowMin) : nowMin) * speed;
 
   // ---------- palettes ----------
   // Each scheme keeps the koi slots (white/red/orange/black/gold) so the same
@@ -226,8 +253,10 @@ export default function (shadow, ctx) {
   for (let i = 0; i < 4; i++) {
     const rx = 80 + rr() * 1040, ry = 80 + rr() * 1040, r0 = 18 + rr() * 46;
     layers.rings.push(
+      `<g class="kr">` +
       `<circle cx="${f(rx)}" cy="${f(ry)}" r="${f(r0)}" fill="none" stroke="${pal.ripple}" stroke-opacity="0.22" stroke-width="2.5"/>` +
-      `<circle cx="${f(rx)}" cy="${f(ry)}" r="${f(r0 * 1.7)}" fill="none" stroke="${pal.ripple}" stroke-opacity="0.1" stroke-width="2"/>`
+      `<circle cx="${f(rx)}" cy="${f(ry)}" r="${f(r0 * 1.7)}" fill="none" stroke="${pal.ripple}" stroke-opacity="0.1" stroke-width="2"/>` +
+      `</g>`
     );
   }
 
@@ -275,6 +304,35 @@ export default function (shadow, ctx) {
     return { base, marks };
   }
 
+  // A koi's place at pond-time t: where it is on its wander loop, which way
+  // it faces (the loop's own tangent, so it always swims nose first) and how
+  // far its tail has swung. The still frame and every live frame both come
+  // from here, so a live pond is the still one set in motion.
+  function pose(k, t) {
+    const x = k.cx + k.A1 * Math.sin(k.w1 * t + k.p1) + k.A2 * Math.sin(k.w2 * t + k.p2);
+    const y = k.cy + k.A1 * Math.sin(k.w1 * t + k.p3) + k.A2 * Math.sin(k.w2 * t + k.p4);
+    const dx = k.A1 * k.w1 * Math.cos(k.w1 * t + k.p1) + k.A2 * k.w2 * Math.cos(k.w2 * t + k.p2);
+    const dy = k.A1 * k.w1 * Math.cos(k.w1 * t + k.p3) + k.A2 * k.w2 * Math.cos(k.w2 * t + k.p4);
+    const angle = (Math.atan2(dy, dx) * 180) / Math.PI + 90;
+    const rad = (angle - 90) * (Math.PI / 180);
+    return {
+      x, y, angle,
+      sway: Math.sin(t * k.sw + k.sp) * 11,
+      nx: x + Math.cos(rad) * 68 * k.size,
+      ny: y + Math.sin(rad) * 68 * k.size,
+    };
+  }
+  const fishAt = (k, p) => `translate(${f(p.x)} ${f(p.y)}) rotate(${f(p.angle)}) scale(${f(k.size)})`;
+  const labelAt = (k, p) => {
+    const onRight = p.x > 600;
+    return {
+      x: f(clamp(p.x + (onRight ? -70 : 70) * k.size, 30, 1170)),
+      y: f(clamp(p.y - 60 * k.size, 50, 1160)),
+      end: onRight,
+    };
+  };
+  const school = [];
+
   for (let i = 0; i < count; i++) {
     const fr = mulberry((pondSeed ^ Math.imul(i + 1, 0x9e3779b1)) >>> 0);
     const ha = haFish[i] || null;
@@ -288,12 +346,6 @@ export default function (shadow, ctx) {
     const p1 = fr() * TAU, p2 = fr() * TAU, p3 = fr() * TAU, p4 = fr() * TAU;
     const w1 = TAU / P1, w2 = TAU / P2;
 
-    const x = cx + A1 * Math.sin(w1 * T + p1) + A2 * Math.sin(w2 * T + p2);
-    const y = cy + A1 * Math.sin(w1 * T + p3) + A2 * Math.sin(w2 * T + p4);
-    const dx = A1 * w1 * Math.cos(w1 * T + p1) + A2 * w2 * Math.cos(w2 * T + p2);
-    const dy = A1 * w1 * Math.cos(w1 * T + p3) + A2 * w2 * Math.cos(w2 * T + p4);
-    const angle = (Math.atan2(dy, dx) * 180) / Math.PI + 90;
-
     const variety = pickVariety(fr());
     let size = (0.62 + fr() * 0.38) * crowd;
     let depth = fr() * 0.55;
@@ -303,26 +355,33 @@ export default function (shadow, ctx) {
       if (ha.on === false) { depth = 0.9; opacity = 0.45; size *= 0.85; }
       else if (ha.on === true) { depth = 0.1; opacity = 1; }
     }
-    const sway = Math.sin(T * (2.1 + fr() * 1.6) + fr() * TAU) * 11;
+    // tail sway: frequency then phase, drawn in this order so a seed keeps
+    // giving the pond it always gave
+    const sw = 2.1 + fr() * 1.6, sp = fr() * TAU;
+    const k = { cx, cy, A1, A2, w1, w2, p1, p2, p3, p4, sw, sp, size, sh: 10 + depth * 26 };
+    school.push(k);
+    const p = pose(k, T);
+    const sway = p.sway;
+
     const { base, marks } = koiSpots(fr, variety, i);
     const oStroke = pal.outline ? ` stroke="${pal.outline[0]}" stroke-width="${pal.outline[1]}"` : "";
     const finFill = pal.outline ? base : `${base}`;
     defs.push(`<clipPath id="kc${i}"><path d="${BODY_PATH}"/></clipPath>`);
 
     if (pal.shadowO > 0) {
-      const sh = 10 + depth * 26;
+      const sx = p.x + k.sh * 0.7, sy = p.y + k.sh;
       layers.fishShadow.push(
-        `<ellipse cx="${f(x + sh * 0.7)}" cy="${f(y + sh)}" rx="${f(30 * size)}" ry="${f(82 * size)}" fill="url(#kps)" transform="rotate(${f(angle)} ${f(x + sh * 0.7)} ${f(y + sh)})"/>`
+        `<ellipse class="ks" data-i="${i}" cx="${f(sx)}" cy="${f(sy)}" rx="${f(30 * size)}" ry="${f(82 * size)}" fill="url(#kps)" transform="rotate(${f(p.angle)} ${f(sx)} ${f(sy)})"/>`
       );
     }
 
     layers.fish.push(
-      `<g transform="translate(${f(x)} ${f(y)}) rotate(${f(angle)}) scale(${f(size)})" opacity="${f(opacity)}">` +
+      `<g class="kf" data-i="${i}" transform="${fishAt(k, p)}" opacity="${f(opacity)}">` +
       // tail (sways around the peduncle)
-      `<g transform="rotate(${f(sway)} 0 46)"><path d="${TAIL_PATH}" fill="${finFill}" fill-opacity="0.85"${oStroke}/></g>` +
+      `<g class="kt" transform="rotate(${f(sway)} 0 46)"><path d="${TAIL_PATH}" fill="${finFill}" fill-opacity="0.85"${oStroke}/></g>` +
       // pectoral fins
-      `<path d="M-17 -22 C-33 -19 -41 -6 -36 6 C-27 2 -20 -8 -16 -16 Z" fill="${finFill}" fill-opacity="0.75"${oStroke} transform="rotate(${f(-sway * 0.5)} -18 -16)"/>` +
-      `<path d="M17 -22 C33 -19 41 -6 36 6 C27 2 20 -8 16 -16 Z" fill="${finFill}" fill-opacity="0.75"${oStroke} transform="rotate(${f(sway * 0.5)} 18 -16)"/>` +
+      `<path class="kl" d="M-17 -22 C-33 -19 -41 -6 -36 6 C-27 2 -20 -8 -16 -16 Z" fill="${finFill}" fill-opacity="0.75"${oStroke} transform="rotate(${f(-sway * 0.5)} -18 -16)"/>` +
+      `<path class="kn" d="M17 -22 C33 -19 41 -6 36 6 C27 2 20 -8 16 -16 Z" fill="${finFill}" fill-opacity="0.75"${oStroke} transform="rotate(${f(sway * 0.5)} 18 -16)"/>` +
       // body + pattern
       `<path d="${BODY_PATH}" fill="${base}"${oStroke}/>` + marks +
       `</g>`
@@ -330,23 +389,20 @@ export default function (shadow, ctx) {
 
     // bow ripples off the nose (skip for sunken data-off fish)
     if (!(ha && ha.on === false)) {
-      const nx = x + Math.cos((angle - 90) * (Math.PI / 180)) * 68 * size;
-      const ny = y + Math.sin((angle - 90) * (Math.PI / 180)) * 68 * size;
       layers.fishRing.push(
-        `<circle cx="${f(nx)}" cy="${f(ny)}" r="${f(30 * size)}" fill="none" stroke="${pal.ripple}" stroke-opacity="${f(0.26 * opacity)}" stroke-width="2.5"/>` +
-        `<circle cx="${f(nx)}" cy="${f(ny)}" r="${f(50 * size)}" fill="none" stroke="${pal.ripple}" stroke-opacity="${f(0.12 * opacity)}" stroke-width="2"/>`
+        `<g class="kb" data-i="${i}">` +
+        `<circle cx="${f(p.nx)}" cy="${f(p.ny)}" r="${f(30 * size)}" fill="none" stroke="${pal.ripple}" stroke-opacity="${f(0.26 * opacity)}" stroke-width="2.5"/>` +
+        `<circle cx="${f(p.nx)}" cy="${f(p.ny)}" r="${f(50 * size)}" fill="none" stroke="${pal.ripple}" stroke-opacity="${f(0.12 * opacity)}" stroke-width="2"/>` +
+        `</g>`
       );
     }
 
     // data labels
     if (ha && !!o.labels && fragment !== "tile") {
-      const onRight = x > 600;
-      const lx = clamp(x + (onRight ? -70 : 70) * size, 30, 1170);
-      const ly = clamp(y - 60 * size, 50, 1160);
-      const anchor = onRight ? ` text-anchor="end"` : "";
+      const l = labelAt(k, p);
       const text = (ha.name || "") + (ha.display ? "  " + ha.display : "");
       layers.label.push(
-        `<text x="${f(lx)}" y="${f(ly)}"${anchor} font-family="ui-sans-serif,system-ui,sans-serif" font-weight="700" font-size="27" ` +
+        `<text class="kx" data-i="${i}" x="${l.x}" y="${l.y}"${l.end ? ` text-anchor="end"` : ""} font-family="ui-sans-serif,system-ui,sans-serif" font-weight="700" font-size="27" ` +
         `paint-order="stroke" stroke="${pal.label[1]}" stroke-width="8" stroke-linejoin="round" fill="${pal.label[0]}">${text}</text>`
       );
     }
@@ -386,8 +442,8 @@ export default function (shadow, ctx) {
     const rot = pr() * TAU;
     const fill = pal.pad[k % pal.pad.length];
     if (pal.shadowO > 0)
-      layers.padShadow.push(`<circle cx="${f(px + 9)}" cy="${f(py + 12)}" r="${f(r * 1.02)}" fill="url(#kps)"/>`);
-    layers.pad.push(lilyPad(px, py, r, rot, fill, k));
+      layers.padShadow.push(`<circle class="kp" data-k="${k}" cx="${f(px + 9)}" cy="${f(py + 12)}" r="${f(r * 1.02)}" fill="url(#kps)"/>`);
+    layers.pad.push(`<g class="kp" data-k="${k}">${lilyPad(px, py, r, rot, fill, k)}</g>`);
 
     // some pads carry a lotus: open by day, a closed bud by night
     if (pr() < 0.3) {
@@ -403,7 +459,7 @@ export default function (shadow, ctx) {
           fl += `<ellipse cx="0" cy="-12" rx="7" ry="14" fill="${pal.petal[1]}" transform="rotate(${f(pa)})"/>`;
         }
         fl += `<circle r="6.5" fill="${pal.core}"/>`;
-        layers.flower.push(`<g transform="translate(${f(fx)} ${f(fy)}) scale(${f(r / 42)})">${fl}</g>`);
+        layers.flower.push(`<g class="kp" data-k="${k}"><g transform="translate(${f(fx)} ${f(fy)}) scale(${f(r / 42)})">${fl}</g></g>`);
       } else {
         // closed bud, top-down: a tight star of pointed petals over a core
         const bstroke = pal.outline ? ` stroke="${pal.padVein}" stroke-width="1.2"` : "";
@@ -417,7 +473,7 @@ export default function (shadow, ctx) {
           bud += `<path d="M0 1 C4 -2 5 -9 0 -15 C-5 -9 -4 -2 0 1 Z" fill="${pal.petal[0]}" transform="rotate(${f(pa)})"/>`;
         }
         bud += `<circle r="3" fill="${pal.core}"/>`;
-        layers.flower.push(`<g transform="translate(${f(fx)} ${f(fy)}) scale(${f(r / 42)})">${bud}</g>`);
+        layers.flower.push(`<g class="kp" data-k="${k}"><g transform="translate(${f(fx)} ${f(fy)}) scale(${f(r / 42)})">${bud}</g></g>`);
       }
     }
   }
@@ -438,4 +494,107 @@ export default function (shadow, ctx) {
     `container-type:size;overflow:hidden;background:${pal.solidWater ? pal.water[0] : pal.water[1]};line-height:0;}` +
     `.w svg{display:block;}</style>` +
     `<div class="w">${svg}</div>`;
+
+  if (!live) return;
+
+  // ---------- live movement ----------
+  // Move what is already drawn; nothing is rebuilt per frame. The loop ends by
+  // itself when the host re-renders the widget (this markup is replaced and a
+  // new render starts its own loop on the shared clock).
+  const host = shadow.querySelector(".w");
+  const by = (sel) => {
+    const m = new Map();
+    host.querySelectorAll(sel).forEach((el) => m.set(Number(el.dataset.i), el));
+    return m;
+  };
+  const shadows = by(".ks"), bodies = by(".kf"), labels = by(".kx");
+  const bows = new Map();
+  by(".kb").forEach((g, i) => bows.set(i, g.querySelectorAll("circle")));
+  const fins = school.map((_, i) => {
+    const g = bodies.get(i);
+    return g ? [g.querySelector(".kt"), g.querySelector(".kl"), g.querySelector(".kn")] : null;
+  });
+  const pads = Array.from(host.querySelectorAll(".kp")).map((el) => [el, Number(el.dataset.k)]);
+  const rain = Array.from(host.querySelectorAll(".kr")).map((g, i) => ({
+    c: g.querySelectorAll("circle"),
+    period: 6.5 + i * 1.7,
+    offset: i * 2.3,
+    cycle: -1,
+    x: 0, y: 0, r0: 0,
+  }));
+
+  function frame() {
+    if (!host.isConnected) return;
+    const t = liveMinutes(nowMin) * speed;
+    const secs = performance.now() / 1000;
+
+    for (let i = 0; i < school.length; i++) {
+      const k = school[i], p = pose(k, t);
+      const g = bodies.get(i);
+      if (g) g.setAttribute("transform", fishAt(k, p));
+      const fin = fins[i];
+      if (fin) {
+        fin[0].setAttribute("transform", `rotate(${f(p.sway)} 0 46)`);
+        fin[1].setAttribute("transform", `rotate(${f(-p.sway * 0.5)} -18 -16)`);
+        fin[2].setAttribute("transform", `rotate(${f(p.sway * 0.5)} 18 -16)`);
+      }
+      const sh = shadows.get(i);
+      if (sh) {
+        const sx = f(p.x + k.sh * 0.7), sy = f(p.y + k.sh);
+        sh.setAttribute("cx", sx);
+        sh.setAttribute("cy", sy);
+        sh.setAttribute("transform", `rotate(${f(p.angle)} ${sx} ${sy})`);
+      }
+      const bow = bows.get(i);
+      if (bow) {
+        for (const c of bow) {
+          c.setAttribute("cx", f(p.nx));
+          c.setAttribute("cy", f(p.ny));
+        }
+      }
+      const lab = labels.get(i);
+      if (lab) {
+        const l = labelAt(k, p);
+        lab.setAttribute("x", l.x);
+        lab.setAttribute("y", l.y);
+        if (l.end) lab.setAttribute("text-anchor", "end");
+        else lab.removeAttribute("text-anchor");
+      }
+    }
+
+    // lily pads ride the water: a few units of slow drift, pad, shadow and
+    // flower together
+    for (const [el, k] of pads) {
+      el.setAttribute(
+        "transform",
+        `translate(${f(Math.sin(secs * 0.5 + k * 1.9) * 3)} ${f(Math.cos(secs * 0.41 + k * 1.3) * 2.4)})`
+      );
+    }
+
+    // rain rings open and fade, then land somewhere new
+    for (let i = 0; i < rain.length; i++) {
+      const r = rain[i];
+      const at = (secs + r.offset) / r.period;
+      const cycle = Math.floor(at), q = at - cycle;
+      if (cycle !== r.cycle) {
+        r.cycle = cycle;
+        const rnd = mulberry((pondSeed ^ Math.imul(cycle + 1, 0x85ebca6b) ^ (i * 0x27d4eb2f)) >>> 0);
+        r.x = 80 + rnd() * 1040;
+        r.y = 80 + rnd() * 1040;
+        r.r0 = 18 + rnd() * 46;
+        for (const c of r.c) {
+          c.setAttribute("cx", f(r.x));
+          c.setAttribute("cy", f(r.y));
+        }
+      }
+      const grow = 0.35 + q * 1.5, fade = (1 - q) * (1 - q);
+      r.c[0].setAttribute("r", f(r.r0 * grow));
+      r.c[0].setAttribute("stroke-opacity", f(0.3 * fade));
+      r.c[1].setAttribute("r", f(r.r0 * grow * 1.7));
+      r.c[1].setAttribute("stroke-opacity", f(0.14 * fade));
+    }
+
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
 }

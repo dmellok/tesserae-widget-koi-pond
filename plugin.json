@@ -1,7 +1,7 @@
 {
   "tesserae_compat": "1.x",
   "name": "Koi Pond",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "kind": "widget",
   "description": "Full-bleed, top-down generative koi pond: seeded lily pads, lotus flowers that open by day, and koi that drift smoothly with the clock — the same pond persists across refreshes, gently alive. Fifteen palettes from minimal night-water and ukiyo-e indigo to sumi-e ink, with borderless and no-gradient modes for clean e-ink dithering. Optionally each koi is a Home Assistant entity: value sets its size, off-states sink it.",
   "icon": "ph-fish",

@@ -21,6 +21,19 @@ The pond is fully deterministic — no stored state:
 
 Same seed → same pond, forever. Different seed → a different pond.
 
+## Live movement
+
+On a display driven by a browser (Tesserae's live mode, `?live=1`), the same
+pond swims: koi follow their wander loops nose first with tails and fins
+swaying, bow ripples travel with them, lily pads ride the water and rain-rings
+open and fade. It is the still pond set in motion, with the clock running
+continuously and faster (0.6 pond-minutes per second), so the `motion` option
+sets the pace here too. A data refresh does not make the koi jump.
+
+Everywhere else (a frame sent to an e-ink panel, a preview) the widget is a
+still, pixel for pixel what v0.1.0 drew. Viewers who ask for reduced motion
+get the still as well.
+
 ## Palettes
 
 Fifteen schemes over one pond — every palette fills the same five koi colour
@@ -49,7 +62,7 @@ Without HA (or with no entities picked) the pond is purely decorative.
 | `palette`    | `night`  | One of the fifteen schemes above.                                  |
 | `fish`       | `auto`   | Koi count; `auto` = 6–10, chosen by the seed.                      |
 | `lilies`     | `medium` | Lily-pad density: `none` / `sparse` / `medium` / `lush`.           |
-| `motion`     | `gentle` | Drift speed: `calm` / `gentle` / `lively`. Match your refresh rate. |
+| `motion`     | `gentle` | Drift speed: `calm` / `gentle` / `lively`. Match your refresh rate; in live mode it sets the swimming pace. |
 | `seed`       | `""`     | Pond identity. Same seed = same pond.                              |
 | `entities`   | `[]`     | Optional HA entities — one koi per entity.                         |
 | `gradients`  | `true`   | Off = solid water, no glow, no soft shadows (for panels that dither gradients badly). |
